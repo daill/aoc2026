@@ -1,6 +1,6 @@
 use itertools::Itertools;
 use std::arch::x86_64;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::Hash;
 use std::io::{self};
 use std::ops::{Index, Mul};
@@ -9,7 +9,7 @@ use regex::Regex;
 
 
 fn read_from_file() -> (Vec<String>)  {
-    let mut file = File::open("test");
+    let mut file = File::open("inputs");
     let result: Vec<String> = match file {
         Ok(file) => {
             let lines = io::BufReader::new(file).lines();
@@ -57,18 +57,18 @@ fn decode_op(op: &String, result: u32) -> u32 {
             res = res * &caps["num"].parse().unwrap();
         }
     } else if (op.contains("->")) {
-        if res != 0 {
             let re = Regex::new(r"\[(?<num1>\d+)->(?<num2>\d+)]").unwrap();
             let caps = re.captures(op).unwrap();
             let mut num = convert_to_vec(res);
             let s: char = caps["num1"].chars().next().unwrap();
             let r: char = caps["num2"].chars().next().unwrap();
+
             for i in 0..num.len() {
                 if num[i] == s {
                     num[i] = r;
                 }
             }
-        }
+            res = convert_to_num(num);
     } else if (op.contains("oct")) {
         res = format!("{res:o}").parse().unwrap();
     } else if (op.contains("bksp")) {
@@ -92,51 +92,103 @@ fn decode_op(op: &String, result: u32) -> u32 {
             res = caps["num"].parse().unwrap();
         }
     }
-    println!("decode {:?} {:?} {:?}", op, result, res);
+    //println!("decode {:?} {:?} {:?}", op, result, res);
     res
 }
 
-fn calc_ops(depth: u32, op: &String, ops: &Vec<String>, result: u32, path: Vec<String>) -> u32 {
+fn calc_ops(depth: u32,  ops: &Vec<String>, result: u32, path: Vec<String>, results: &mut HashSet<u32>) {
+    println!("{:?} {:?}", depth, path);
     
-    if depth < 3 {
+    if depth <  3 {
+    
         for o in ops {
             let mut res = result.clone();
             let mut p: Vec<String> = path.clone();
             p.push(o.clone());
-            if (depth != 0) {
-                res = decode_op(o, res);
-            }
-            calc_ops(depth+1, o, ops, res, p);
+            res = decode_op(o, res);
+            results.insert(res);
+
+            calc_ops(depth+1, ops, res, p.clone(), results);
         }
     } else {
         if result > 0 {
+            results.insert(result);
             println!("path {:?} {:?}", path, result);
         }
-        return result
     }
-
-    0
 }
 
 
 fn do_task_one(ops: &Vec<String>) {
     println!("{:?}", ops);
+    let mut results: HashSet<u32> = HashSet::new();
     // start with whole numbers or 1->B
+
+    for o in ops {
+            let mut res = decode_op(o, 0);
+            results.insert(res);
+            let mut path: Vec<String> = Vec::new();
+            path.push(o.clone());
+
+            calc_ops(1,  ops, res, path.clone(), &mut results);
+    }
+
     
-    let path: Vec<String> = Vec::new();
-    calc_ops(0, &"root".to_string(), &ops, 0, path.clone());
-    
+    let sum: u32 = results.iter().sum();
+
+    println!("{:?} {:?}", sum, results);
+}
+
+fn calc_ops_two(ops: &Vec<String>, results: &mut HashSet<u32>, max_depth: u32) {
+    let mut queue: VecDeque<(u32, u32, Vec<String>)> = VecDeque::new(); // (depth, value, path)
+    let mut visited: HashSet<u32> = HashSet::new();
+
+    for o in ops {
+        let res = decode_op(o, 0);
+        if convert_to_vec(res).len() <= 4 {
+            if visited.insert(res) {
+                results.insert(res);
+                if max_depth > 1 {
+                    queue.push_back((1, res, vec![o.clone()]));
+                }
+            }
+        }
+    }
+
+    while let Some((depth, current, path)) = queue.pop_front() {
+        if depth >= max_depth {
+            continue;
+        }
+
+        for o in ops {
+            let res = decode_op(o, current);
+            
+            if convert_to_vec(res).len() > 4 {
+                continue;
+            }
+
+            if visited.insert(res) {
+                results.insert(res);
+                let mut new_path = path.clone();
+                new_path.push(o.clone());
+                queue.push_back((depth + 1, res, new_path));
+            }
+        }
+    }
 }
 
 
-fn do_task_two(ops: Vec<String>) {
-
+fn do_task_two(ops: &Vec<String>) {
+    let mut results: HashSet<u32> = HashSet::new();
+    calc_ops_two(ops, &mut results, 50);  // hard cap at 20 operations
+    let sum: u32 = results.iter().sum();
+    println!("{:?}", sum);
 }
-
 
 
 fn main() {
     let mut inputs: Vec<String> = read_from_file();
-    do_task_one(&inputs);
+    do_task_two(&inputs);
     // println!("{:?}", &inputs);
 }
+
